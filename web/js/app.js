@@ -632,8 +632,8 @@ const App = (() => {
       if (idx >= 0) state.items[idx] = updated;
 
       state.inlineEditing = null;
-      if (field.key === 'due_date' || updated.parent_id) {
-        // 截止日期影响排序；子任务更新影响父任务进度 → 整表刷新
+      if (['due_date', 'status'].includes(field.key) || updated.parent_id) {
+        // 截止日期影响排序；状态变更需按当前筛选重查（如进行中视图标记完成后立即移除）；子任务更新影响父任务进度 → 整表刷新
         await loadList();
       } else {
         const tr = document.querySelector(`#task-table tbody tr[data-id="${task.id}"]`);
@@ -1325,9 +1325,8 @@ const App = (() => {
         }
         if (btn.dataset.act === 'done') {
           const doneStatus = state.settings.done_status || '已完成';
-          const task = [...data.overdue, ...data.due_soon].find((x) => x.id === id);
-          const rest = ((task && task.status_list) || []).filter((s) => s !== doneStatus);
-          await savePatch(id, { status: [...rest, doneStatus].join('|') });
+          // 覆盖式语义：完成=纯 doneStatus（保留 toast 与 checkReminders）
+          await savePatch(id, { status: [doneStatus] });
           toast('已标记完成', '', 'ok');
           checkReminders();
         }
@@ -1920,10 +1919,8 @@ const App = (() => {
         else if (act === 'done') {
           const task = taskOf(id);
           const doneStatus = state.settings.done_status || '已完成';
-          const current = task.status_list || [];
-          const next = task.is_done
-            ? current.filter((s) => s !== doneStatus)
-            : [...current.filter((s) => s !== doneStatus), doneStatus];
+          // 覆盖式语义：完成=纯 doneStatus，重开=进行中（与批量/看板/编辑弹窗一致）
+          const next = task.is_done ? ['进行中'] : [doneStatus];
           savePatch(id, { status: next })
             .then(() => toast('状态已更新', `当前状态：${next.join('、') || '未设置'}`, 'ok'));
         }
